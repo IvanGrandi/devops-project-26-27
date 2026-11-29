@@ -15,7 +15,6 @@ permissions:
   contents: read
 
 jobs:
-  # 5.1 - formatting (whole infra/ tree, module included)
   fmt:
     name: terraform fmt
     runs-on: ubuntu-latest
@@ -27,7 +26,6 @@ jobs:
       - name: terraform fmt -check
         run: terraform fmt -check -recursive -diff infra
 
-  # 5.1 - validation of every root configuration
   validate:
     name: terraform validate (${{ matrix.dir }})
     runs-on: ubuntu-latest
@@ -49,8 +47,6 @@ jobs:
       - name: terraform validate
         run: terraform -chdir=${{ matrix.dir }} validate -no-color
 
-  # 5.2 - plan for each environment, uploaded as an artifact
-  # 5.4 - there is intentionally NO terraform apply in this workflow
   plan:
     name: terraform plan (${{ matrix.env }})
     needs: [fmt, validate]
@@ -59,11 +55,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # dev declares a local backend pointing to a Windows path (C:/...),
-          # so in CI we override it with a throwaway state file on the runner.
           - env: dev
             init_args: -backend-config=path=terraform-ci.tfstate
-          # staging has no backend block: default local state is fine.
           - env: staging
             init_args: ""
     defaults:
@@ -94,14 +87,12 @@ jobs:
           path: infra/envs/${{ matrix.env }}/plan-${{ matrix.env }}.txt
           retention-days: 7
 
-  # 5.3 - static security scan
   security:
     name: terraform security scan (checkov)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # Full report: every finding is shown, but none of them blocks the PR.
       - name: Checkov - full report (informational)
         uses: bridgecrewio/checkov-action@v12
         with:
@@ -109,14 +100,6 @@ jobs:
           framework: terraform
           soft_fail: true
 
-      # Blocking gate: only the checks we classify as HIGH severity.
-      # Free Checkov has no severity levels (they need a Prisma Cloud API key),
-      # so "high severity" is defined explicitly here:
-      #   CKV_K8S_16  privileged container
-      #   CKV_K8S_17  container shares the host PID namespace
-      #   CKV_K8S_18  container shares the host IPC namespace
-      #   CKV_K8S_19  container shares the host network namespace
-      #   CKV_K8S_39  container has the CAP_SYS_ADMIN capability
       - name: Checkov - high severity gate (blocking)
         uses: bridgecrewio/checkov-action@v12
         with:
